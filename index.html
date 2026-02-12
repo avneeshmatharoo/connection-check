@@ -1,0 +1,569 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Connection Check</title>
+  <style>
+    :root{
+      --bg1:#ffdde1; --bg2:#ee9ca7;
+      --card: rgba(255,255,255,.86);
+      --shadow: 0 14px 40px rgba(0,0,0,.16);
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New";
+      --sans: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0; height:100vh;
+      display:flex; align-items:center; justify-content:center;
+      background: linear-gradient(135deg,var(--bg1),var(--bg2));
+      overflow:hidden;
+      font-family: var(--sans);
+    }
+
+    .wrap{ width:min(520px, 92vw); }
+
+    /* Terminal */
+    .terminal{
+      background:#06090c;
+      border-radius:22px;
+      box-shadow: var(--shadow);
+      overflow:hidden;
+      border: 1px solid rgba(255,255,255,.10);
+    }
+    .term-top{
+      display:flex; gap:8px;
+      padding:12px 14px;
+      align-items:center;
+      background: rgba(255,255,255,.04);
+      border-bottom: 1px solid rgba(255,255,255,.06);
+    }
+    .dot{ width:10px; height:10px; border-radius:50%;}
+    .dot.r{ background:#ff5f56;}
+    .dot.y{ background:#ffbd2e;}
+    .dot.g{ background:#27c93f;}
+    .term-title{
+      margin-left:6px;
+      font-size:12px;
+      color: rgba(255,255,255,.65);
+      letter-spacing:.2px;
+    }
+
+    .term-body{
+      padding:16px 16px 18px;
+      color:#b7ffbe;
+      font-family: var(--mono);
+      font-size: 13px;
+      line-height: 1.55;
+      height: 230px;
+      overflow:hidden;
+      position:relative;
+    }
+    .line{ white-space:pre; opacity:.95; }
+    .line.red{ color:#ff4d6d; font-weight:700; }
+    .line.yellow{ color:#ffd166; font-weight:700; }
+    .cursor{
+      display:inline-block;
+      width: 9px;
+      height: 16px;
+      background: rgba(183,255,190,.9);
+      margin-left: 6px;
+      transform: translateY(3px);
+      animation: blink 0.9s infinite;
+    }
+    @keyframes blink { 0%,49%{opacity:1} 50%,100%{opacity:.15} }
+
+    /* Notification / UI card */
+    .card{
+      background: var(--card);
+      border-radius: 22px;
+      box-shadow: var(--shadow);
+      padding: 22px 18px;
+      text-align:center;
+      backdrop-filter: blur(6px);
+      border: 1px solid rgba(255,255,255,.35);
+      position: relative;
+      overflow: hidden;
+    }
+    h1{ margin: 6px 0 8px; font-size: 24px; }
+    p{ margin: 0 0 14px; opacity: .9; }
+    .warn{
+      display:inline-flex; align-items:center; gap:10px;
+      padding: 10px 12px;
+      border-radius: 14px;
+      background: rgba(255,77,109,.10);
+      border: 1px solid rgba(255,77,109,.22);
+      font-weight: 700;
+      margin-bottom: 10px;
+    }
+    .btns{ display:flex; gap:10px; justify-content:center; flex-wrap:wrap; margin-top: 10px; }
+    button{
+      border:0; border-radius: 14px;
+      padding: 12px 14px;
+      font-size: 16px; font-weight: 700;
+      cursor:pointer;
+      box-shadow: 0 10px 22px rgba(0,0,0,.12);
+      transition: transform .12s ease, opacity .2s ease;
+      touch-action: manipulation;
+    }
+    button:active{ transform: scale(.98); }
+    .primary{ background:#ff4d6d; color:white; }
+    .secondary{ background: rgba(0,0,0,.07); }
+    .tiny{ font-size: 12px; opacity:.75; margin-top: 12px; }
+
+    /* Progress */
+    .progressWrap{
+      width:min(420px, 88%);
+      margin: 12px auto 0;
+      text-align:left;
+    }
+    .bar{
+      height: 14px;
+      background: rgba(0,0,0,.10);
+      border-radius: 999px;
+      overflow:hidden;
+      border: 1px solid rgba(0,0,0,.06);
+    }
+    .fill{
+      height:100%;
+      width:0%;
+      background: linear-gradient(90deg, #ff4d6d, #ff8fab);
+      border-radius: 999px;
+      transition: width .25s linear;
+    }
+    .status{
+      font-family: var(--mono);
+      font-size: 12px;
+      opacity:.8;
+      margin: 8px 2px 0;
+    }
+    .stats{
+      text-align:left;
+      width:min(440px, 92%);
+      margin: 14px auto 0;
+      padding: 12px 12px;
+      border-radius: 16px;
+      background: rgba(255,255,255,.55);
+      border: 1px solid rgba(0,0,0,.06);
+      font-size: 14px;
+    }
+    .stats div{ display:flex; justify-content:space-between; padding: 6px 4px; }
+    .stats div + div{ border-top: 1px dashed rgba(0,0,0,.08); }
+
+    /* View switching */
+    .hidden{ display:none; }
+    .fadeIn{ animation: fadeIn .28s ease both; }
+    @keyframes fadeIn{ from{opacity:0; transform: translateY(8px)} to{opacity:1; transform: translateY(0)} }
+
+    /* Gentle wipe between screens */
+    .wipe{
+      position:fixed; inset:0;
+      background: rgba(255,255,255,.12);
+      backdrop-filter: blur(2px);
+      animation: wipe .22s ease both;
+      pointer-events:none;
+    }
+    @keyframes wipe{ from{opacity:0} to{opacity:1} }
+
+    /* Confetti canvas */
+    #confettiCanvas{
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 9999;
+    }
+  </style>
+</head>
+
+<body>
+  <canvas id="confettiCanvas" class="hidden"></canvas>
+
+  <div class="wrap">
+
+    <!-- TERMINAL INTRO -->
+    <section id="screenTerminal" class="terminal">
+      <div class="term-top">
+        <span class="dot r"></span><span class="dot y"></span><span class="dot g"></span>
+        <div class="term-title">secure-connection.run • session: vday</div>
+      </div>
+      <div class="term-body" id="termBody">
+        <div id="termLines"></div>
+        <div style="margin-top:6px;">
+          <span class="cursor"></span>
+        </div>
+      </div>
+    </section>
+
+    <!-- NOTIFICATION -->
+    <section id="screenNotice" class="card hidden">
+      <div class="warn">⚠ Critical System Notification</div>
+      <h1>A compatible Valentine has been detected nearby.</h1>
+      <p>Initiate pairing with <b>Avneesh</b>?</p>
+      <div class="btns">
+        <button class="primary" id="btnPair">Initiate Pairing 💘</button>
+        <button class="secondary" id="btnIgnore">Ignore (not recommended)</button>
+      </div>
+      <div class="tiny">No personal data collected. Only vibes.</div>
+    </section>
+
+    <!-- PAIRING / PROGRESS -->
+    <section id="screenProgress" class="card hidden">
+      <h1>Pairing in progress…</h1>
+      <p>Don’t move. This is a delicate operation 🫶</p>
+
+      <div class="progressWrap">
+        <div class="bar"><div class="fill" id="fill"></div></div>
+        <div class="status" id="status">Initializing…</div>
+      </div>
+
+      <div id="statsBlock" class="stats hidden"></div>
+
+      <div id="finalQ" class="hidden fadeIn" style="margin-top:14px;">
+        <h1>Final confirmation required</h1>
+        <p>Vrinda, will you be my Valentine? 💌</p>
+        <div class="btns">
+          <button class="primary" id="btnYes">Yes 💗</button>
+          <button class="secondary" id="btnNo">No 🙈</button>
+        </div>
+        <div class="tiny" id="noHint"></div>
+      </div>
+    </section>
+
+    <!-- SUCCESS -->
+    <section id="screenSuccess" class="card hidden">
+      <h1>Pairing successful 💞</h1>
+      <p>Okay wow. That was the correct answer.</p>
+      <p><b>Screenshot this and send it to me.</b> 😌</p>
+      <div class="tiny">Protocol status: happy</div>
+    </section>
+
+  </div>
+
+  <script>
+    // ------- Terminal intro -------
+    const lines = [
+      { text: "Initializing Valentine Protocol...", cls: "red" },
+      { text: "Scanning emotional frequency spectrum..." },
+      { text: "Locating subject: Vrinda" },
+      { text: "Smile signature detected." },
+      { text: "Laugh resonance confirmed." },
+      { text: "Stability check: surprisingly strong." },
+      { text: "Match probability recalibrating..." },
+      { text: "Result exceeds safe thresholds." },
+      { text: "⚠ High-value connection detected.", cls: "yellow" }
+    ];
+
+    const termLinesEl = document.getElementById("termLines");
+    const screenTerminal = document.getElementById("screenTerminal");
+    const screenNotice = document.getElementById("screenNotice");
+    const screenProgress = document.getElementById("screenProgress");
+    const screenSuccess = document.getElementById("screenSuccess");
+
+    function showWipe(){
+      const w = document.createElement("div");
+      w.className = "wipe";
+      document.body.appendChild(w);
+      setTimeout(()=> w.remove(), 220);
+    }
+    function show(el){
+      el.classList.remove("hidden");
+      el.classList.add("fadeIn");
+    }
+    function hide(el){ el.classList.add("hidden"); }
+
+    // Readable pace
+    const lineDelay = 300;
+    const charDelay = 14;
+
+    async function typeLine(text, cls){
+      const div = document.createElement("div");
+      div.className = "line" + (cls ? (" " + cls) : "");
+      termLinesEl.appendChild(div);
+
+      for(let i=0; i<text.length; i++){
+        div.textContent += text[i];
+        await new Promise(r => setTimeout(r, charDelay));
+      }
+    }
+
+    async function runTerminal(){
+      for (let i=0; i<lines.length; i++){
+        await typeLine(lines[i].text, lines[i].cls);
+        await new Promise(r => setTimeout(r, lineDelay));
+      }
+      setTimeout(() => {
+        showWipe();
+        hide(screenTerminal);
+        show(screenNotice);
+      }, 250);
+    }
+
+    // ------- Notice behavior -------
+    const btnPair = document.getElementById("btnPair");
+    const btnIgnore = document.getElementById("btnIgnore");
+
+    btnIgnore.addEventListener("click", () => {
+      btnIgnore.textContent = "Ignore (reconsidering...)";
+      btnIgnore.disabled = true;
+      setTimeout(() => {
+        btnIgnore.disabled = false;
+        btnIgnore.textContent = "Ignore (not recommended)";
+        const p = screenNotice.querySelector("p");
+        p.innerHTML = 'Initiate pairing with <b>Avneesh</b>? <span style="opacity:.75">🙂</span>';
+      }, 900);
+    });
+
+    btnPair.addEventListener("click", () => {
+      showWipe();
+      hide(screenNotice);
+      show(screenProgress);
+      runProgress();
+    });
+
+    // ------- Progress + stats + final question -------
+    const fill = document.getElementById("fill");
+    const status = document.getElementById("status");
+    const statsBlock = document.getElementById("statsBlock");
+    const finalQ = document.getElementById("finalQ");
+    const btnYes = document.getElementById("btnYes");
+    const btnNo = document.getElementById("btnNo");
+    const noHint = document.getElementById("noHint");
+
+    const steps = [
+      "Establishing connection…",
+      "Syncing smiles…",
+      "Calibrating affection levels…",
+      "Securing cuddling permissions…",
+      "Finalizing…"
+    ];
+
+    async function runProgress(){
+      statsBlock.classList.add("hidden");
+      finalQ.classList.add("hidden");
+      fill.style.width = "0%";
+      status.textContent = "Initializing…";
+
+      for (let i=0; i<steps.length; i++){
+        status.textContent = steps[i];
+        fill.style.width = `${Math.round(((i+1)/steps.length)*70)}%`;
+        await new Promise(r => setTimeout(r, 650));
+      }
+
+      fill.style.width = "85%";
+      status.textContent = "Generating compatibility report…";
+      await new Promise(r => setTimeout(r, 550));
+
+      statsBlock.innerHTML = `
+        <div><span>Humor Alignment</span><b>96%</b></div>
+        <div><span>Softness Rating</span><b>Very High</b></div>
+        <div><span>Chaos Compatibility</span><b>Perfectly Safe</b></div>
+        <div><span>Heart Status</span><b>Pending Confirmation</b></div>
+      `;
+      statsBlock.classList.remove("hidden");
+
+      fill.style.width = "100%";
+      status.textContent = "Report complete.";
+      await new Promise(r => setTimeout(r, 650));
+
+      finalQ.classList.remove("hidden");
+    }
+
+    // ------- EXTRA DRAMATIC CONFETTI (10s + hearts + gentle burst + fade-out) -------
+    const confettiCanvas = document.getElementById("confettiCanvas");
+    const ctx = confettiCanvas.getContext("2d");
+    let confettiRunning = false;
+    let confettiParticles = [];
+    let confettiRAF = null;
+
+    function resizeConfetti(){
+      confettiCanvas.width = window.innerWidth * devicePixelRatio;
+      confettiCanvas.height = window.innerHeight * devicePixelRatio;
+      confettiCanvas.style.width = window.innerWidth + "px";
+      confettiCanvas.style.height = window.innerHeight + "px";
+      ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+    }
+    window.addEventListener("resize", resizeConfetti);
+
+    function rand(min, max){ return Math.random() * (max - min) + min; }
+    function clamp01(x){ return Math.max(0, Math.min(1, x)); }
+
+    function drawHeart(x, y, s, rot, color, alpha){
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(rot);
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = color;
+
+      // Simple heart path (normalized), scaled by s
+      ctx.beginPath();
+      ctx.moveTo(0, -0.35*s);
+      ctx.bezierCurveTo(0.5*s, -0.9*s, 1.25*s, -0.1*s, 0, 0.75*s);
+      ctx.bezierCurveTo(-1.25*s, -0.1*s, -0.5*s, -0.9*s, 0, -0.35*s);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    function spawnParticle(burst = false){
+      const colors = ["#ff4d6d","#ff8fab","#ffd166","#b7ffbe","#ffffff"];
+      const color = colors[Math.floor(Math.random() * colors.length)];
+      const type = Math.random() < 0.22 ? "heart" : "rect"; // ~22% hearts
+
+      // Burst from near top-middle for drama, plus some wide spawn
+      const fromCenter = burst ? Math.random() < 0.75 : Math.random() < 0.35;
+      const x = fromCenter ? (window.innerWidth * 0.5 + rand(-70, 70)) : rand(0, window.innerWidth);
+      const y = burst ? rand(-40, 10) : rand(-window.innerHeight * 0.25, -10);
+
+      const base = type === "heart" ? rand(10, 16) : rand(6, 11);
+      const w = type === "rect" ? base : base;
+      const h = type === "rect" ? rand(10, 16) : base;
+
+      // More energetic velocities for burst
+      const vx = burst ? rand(-2.4, 2.4) : rand(-1.6, 1.6);
+      const vy = burst ? rand(2.2, 6.2) : rand(3.0, 6.2);
+
+      return {
+        type,
+        x, y,
+        w, h,
+        vx,
+        vy,
+        // gentle "wind sway"
+        swayAmp: rand(0.6, 1.6),
+        swayFreq: rand(0.006, 0.014),
+        swayPhase: rand(0, Math.PI * 2),
+        rot: rand(0, Math.PI * 2),
+        vr: rand(-0.14, 0.14),
+        color,
+        alpha: rand(0.85, 1),
+        // slight "depth" variance
+        drag: rand(0.992, 0.998)
+      };
+    }
+
+    function startConfetti(durationMs = 10000, fadeMs = 1600){
+      resizeConfetti();
+      confettiCanvas.classList.remove("hidden");
+      confettiRunning = true;
+
+      confettiParticles = [];
+      // Big initial burst
+      const initialCount = 260;
+      for (let i=0; i<initialCount; i++) confettiParticles.push(spawnParticle(true));
+
+      const start = performance.now();
+      const end = start + durationMs;
+
+      // For extra drama: keep emitting for first ~1.8s
+      const emitUntil = start + 1800;
+      const emitRate = 14; // particles per frame-ish cap (we'll add probabilistically)
+
+      function tick(t){
+        if (!confettiRunning) return;
+
+        const timeLeft = end - t;
+        const fadeMul = clamp01(timeLeft / fadeMs); // 1 -> 0 approaching end
+
+        ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+
+        // Emit extra particles early (but bounded)
+        if (t < emitUntil){
+          const intensity = 1 - ((t - start) / (emitUntil - start)); // 1 -> 0
+          const toEmit = Math.floor(emitRate * intensity);
+          for (let i=0; i<toEmit; i++){
+            if (confettiParticles.length < 520) confettiParticles.push(spawnParticle(true));
+          }
+        }
+
+        // Gentle wind; decreases slightly during fade
+        const wind = (Math.sin(t * 0.0012) * 0.25) * (0.75 + 0.25 * fadeMul);
+        const gravity = 0.045; // subtle gravity add per frame
+
+        // Draw/update
+        for (const p of confettiParticles){
+          // sway + wind
+          const sway = Math.sin(t * p.swayFreq + p.swayPhase) * p.swayAmp;
+
+          p.vx = (p.vx + wind * 0.02) * p.drag;
+          p.vy = (p.vy + gravity) * p.drag;
+
+          p.x += p.vx + sway * 0.06;
+          p.y += p.vy;
+          p.rot += p.vr;
+
+          // Wrap horizontally
+          if (p.x < -40) p.x = window.innerWidth + 40;
+          if (p.x > window.innerWidth + 40) p.x = -40;
+
+          // Recycle off-screen particles while still running (keeps it alive for 10s)
+          if (p.y > window.innerHeight + 60 && t < end - fadeMs){
+            const np = spawnParticle(false);
+            p.type = np.type; p.x = np.x; p.y = np.y;
+            p.w = np.w; p.h = np.h;
+            p.vx = np.vx; p.vy = np.vy;
+            p.swayAmp = np.swayAmp; p.swayFreq = np.swayFreq; p.swayPhase = np.swayPhase;
+            p.rot = np.rot; p.vr = np.vr;
+            p.color = np.color; p.alpha = np.alpha; p.drag = np.drag;
+          }
+
+          const a = p.alpha * fadeMul;
+
+          if (p.type === "heart"){
+            drawHeart(p.x, p.y, p.w, p.rot, p.color, a);
+          } else {
+            ctx.save();
+            ctx.globalAlpha = a;
+            ctx.translate(p.x, p.y);
+            ctx.rotate(p.rot);
+            ctx.fillStyle = p.color;
+            ctx.fillRect(-p.w/2, -p.h/2, p.w, p.h);
+            ctx.restore();
+          }
+        }
+
+        if (t >= end){
+          stopConfetti();
+          return;
+        }
+
+        confettiRAF = requestAnimationFrame(tick);
+      }
+
+      confettiRAF = requestAnimationFrame(tick);
+    }
+
+    function stopConfetti(){
+      confettiRunning = false;
+      if (confettiRAF) cancelAnimationFrame(confettiRAF);
+      confettiRAF = null;
+      confettiCanvas.classList.add("hidden");
+      ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+    }
+
+    btnYes.addEventListener("click", () => {
+      showWipe();
+      hide(screenProgress);
+      show(screenSuccess);
+      startConfetti(10000, 1600); // 10s total, last 1.6s fades smoothly
+    });
+
+    let noCount = 0;
+    btnNo.addEventListener("click", () => {
+      noCount++;
+      const msgs = [
+        "That option is currently unavailable 😌",
+        "Nice try. The system is shy about that answer 🙈",
+        "Okay but… try again 😭💗",
+        "The protocol insists you reconsider 🫶"
+      ];
+      noHint.textContent = msgs[Math.min(noCount-1, msgs.length-1)];
+      btnNo.style.transform = "scale(.98)";
+      setTimeout(()=> btnNo.style.transform = "", 120);
+    });
+
+    // Start
+    runTerminal();
+  </script>
+</body>
+</html>
